@@ -718,10 +718,10 @@ INIT_GAME:
 END_INTERVAL:    DW 1000   ; timer wraps back to 0 here
 PENALTY:         EQU 1     ; score added each time the end interval is reached
 
-SPD_EASY:        DW 16
-SPD_MEDIUM:      DW 64
-SPD_HARD:        DW 256
-SPD_EXTREME:     DW 1024
+SPD_EASY:        DW 8
+SPD_MEDIUM:      DW 16
+SPD_HARD:        DW 32
+SPD_EXTREME:     DW 64
 
 TGT_LO_EASY:     DW 300
 TGT_HI_EASY:     DW 400

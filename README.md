@@ -39,10 +39,10 @@ This is the Lab 1 group 2 Fall 2026 ECE2031 group project.
 ### Difficulty table
 | Difficulty | Switch | Speed | Target interval |
 |------------|--------|-------|-----------------|
-| Easy       | SW6    | 16    | 300 – 400       |
-| Medium     | SW7    | 64    | 400 – 450       |
-| Hard       | SW8    | 256   | 450 – 475       |
-| Extreme    | SW9    | 1024  | 475 – 480       |
+| Easy       | SW6    | 8     | 300 – 400       |
+| Medium     | SW7    | 16    | 400 – 450       |
+| Hard       | SW8    | 32    | 450 – 475       |
+| Extreme    | SW9    | 64    | 475 – 480       |
 
 `END_INTERVAL`, the speeds, the target windows and `PENALTY` are constants at
 the top of `SCOMP/oscillating_timer_game.asm` and are easy to tune.
