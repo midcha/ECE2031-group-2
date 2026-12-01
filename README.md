@@ -1,5 +1,11 @@
 This is the Lab 1 group 2 Fall 2026 ECE2031 group project.
 
+## Run Instructions
+1. Open `vhdl/Peripheral_Full_Project/SCOMP.qpf` in Quartus
+2. **Processing → Start Compilation**.
+3. **Tools → Programmer** → program the DE10 board
+4. Flip **SW0** to play.
+
 ### Roles:
 #### VHDL:
 - Michael, Vatsal

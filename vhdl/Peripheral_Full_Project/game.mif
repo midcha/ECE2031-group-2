@@ -1,0 +1,136 @@
+WIDTH=16;
+DEPTH=2048;
+
+ADDRESS_RADIX=HEX;
+DATA_RADIX=HEX;
+
+CONTENT BEGIN
+0000: 8027; --     CALL InitGame
+0001: 9024; --     IN PT_TIMER
+0002: 1076; --     STORE CurTimer
+0003: 9025; --     IN PT_COUNT
+0004: 1077; --     STORE CurCount
+0005: 0876; --     LOAD CurTimer
+0006: 9801; --     OUT LEDS
+0007: 0879; --     LOAD Score
+0008: 9804; --     OUT HEX0
+0009: 087A; --     LOAD ValidHits
+000A: 9805; --     OUT HEX1
+000B: 087A; --     LOAD ValidHits
+000C: 2870; --     SUB CFG_TARGET
+000D: 600F; --     JNEG NotWon
+000E: 5820; --     JUMP Win
+000F: 0877; --     LOAD CurCount
+0010: 2878; --     SUB PrevCount
+0011: 7015; --     JZERO ReadSwitch
+0012: 8061; --     CALL IncreaseSpeed
+0013: 0877; --     LOAD CurCount
+0014: 1078; --     STORE PrevCount
+0015: 9000; --     IN SW
+0016: 3874; --     AND SWITCH_MASK
+0017: 107B; --     STORE CurSwitch
+0018: 087B; --     LOAD CurSwitch
+0019: 701D; --     JZERO StorePrev
+001A: 087C; --     LOAD PrevSwitch
+001B: 681D; --     JPOS StorePrev
+001C: 803A; --     CALL OnFlip
+001D: 087B; --     LOAD CurSwitch
+001E: 107C; --     STORE PrevSwitch
+001F: 5801; --     JUMP MainLoop
+0020: 0875; --     LOAD LEDS_ALL
+0021: 9801; --     OUT LEDS
+0022: 0879; --     LOAD Score
+0023: 9804; --     OUT HEX0
+0024: 087A; --     LOAD ValidHits
+0025: 9805; --     OUT HEX1
+0026: 5820; --     JUMP Win
+0027: 1800; --     LOADI 0
+0028: 1079; --     STORE Score
+0029: 107A; --     STORE ValidHits
+002A: 107C; --     STORE PrevSwitch
+002B: 107B; --     STORE CurSwitch
+002C: 1078; --     STORE PrevCount
+002D: 1077; --     STORE CurCount
+002E: 1076; --     STORE CurTimer
+002F: 086E; --     LOAD CFG_SPEED
+0030: 107D; --     STORE Speed
+0031: 086D; --     LOAD CFG_INTERVAL
+0032: 9820; --     OUT PT_INTERVAL
+0033: 086F; --     LOAD CFG_MAX
+0034: 9822; --     OUT PT_MAX
+0035: 087D; --     LOAD Speed
+0036: 9821; --     OUT PT_SPEED
+0037: 1803; --     LOADI CMD_START_UP
+0038: 9823; --     OUT PT_CONTROL
+0039: 8800; --     RETURN
+003A: 0879; --     LOAD Score
+003B: 3001; --     ADDI 1
+003C: 1079; --     STORE Score
+003D: 9024; --     IN PT_TIMER
+003E: 1076; --     STORE CurTimer
+003F: 1820; --     LOADI CMD_REVERSE
+0040: 9823; --     OUT PT_CONTROL
+0041: 087D; --     LOAD Speed
+0042: 2871; --     SUB SPEED_STEP
+0043: 107D; --     STORE Speed
+0044: 2872; --     SUB SPEED_FLOOR
+0045: 6049; --     JNEG FlipSpeedUnder
+0046: 087D; --     LOAD Speed
+0047: 9821; --     OUT PT_SPEED
+0048: 584C; --     JUMP FlipValidity
+0049: 0872; --     LOAD SPEED_FLOOR
+004A: 107D; --     STORE Speed
+004B: 9821; --     OUT PT_SPEED
+004C: 0876; --     LOAD CurTimer
+004D: 7055; --     JZERO FlipDelay
+004E: 286D; --     SUB CFG_INTERVAL
+004F: 7055; --     JZERO FlipDelay
+0050: 6052; --     JNEG FlipHit
+0051: 5855; --     JUMP FlipDelay
+0052: 087A; --     LOAD ValidHits
+0053: 3001; --     ADDI 1
+0054: 107A; --     STORE ValidHits
+0055: 1864; --     LOADI 100
+0056: 107E; --     STORE DelayCnt
+0057: 1864; --     LOADI 100
+0058: 37FF; --     ADDI -1
+0059: 705B; --     JZERO FlipDelayNext
+005A: 5858; --     JUMP FlipDelayInner
+005B: 087E; --     LOAD DelayCnt
+005C: 37FF; --     ADDI -1
+005D: 107E; --     STORE DelayCnt
+005E: 7060; --     JZERO FlipDone
+005F: 5857; --     JUMP FlipDelayOuter
+0060: 8800; --     RETURN
+0061: 087D; --     LOAD Speed
+0062: 3001; --     ADDI 1
+0063: 107D; --     STORE Speed
+0064: 2873; --     SUB SPEED_CEIL
+0065: 6869; --     JPOS SpeedOver
+0066: 087D; --     LOAD Speed
+0067: 9821; --     OUT PT_SPEED
+0068: 8800; --     RETURN
+0069: 0873; --     LOAD SPEED_CEIL
+006A: 107D; --     STORE Speed
+006B: 9821; --     OUT PT_SPEED
+006C: 8800; --     RETURN
+006D: 0064; -- CFG_INTERVAL:  DW 100    ; oscillation upper endpoint (0..INTERVAL)
+006E: 0028; -- CFG_SPEED:     DW 40     ; starting speed multiplier
+006F: 0000; -- CFG_MAX:       DW 0      ; 0 = never freeze
+0070: 0003; -- CFG_TARGET:    DW 3      ; valid in-interval reversals needed to win
+0071: 0004; -- SPEED_STEP:    DW 4      ; speed drop per flip
+0072: 0001; -- SPEED_FLOOR:   DW 1      ; minimum speed
+0073: 003C; -- SPEED_CEIL:    DW 60     ; maximum speed
+0074: 0001; -- SWITCH_MASK:   DW 1      ; SW0
+0075: 03FF; -- LEDS_ALL:      DW 1023   ; all 10 LEDs on
+0076: 0000; -- CurTimer:   DW 0
+0077: 0000; -- CurCount:   DW 0
+0078: 0000; -- PrevCount:  DW 0
+0079: 0000; -- Score:      DW 0
+007A: 0000; -- ValidHits:  DW 0
+007B: 0000; -- CurSwitch:  DW 0
+007C: 0000; -- PrevSwitch: DW 0
+007D: 0000; -- Speed:      DW 0
+007E: 0000; -- DelayCnt:   DW 0
+[007F..07FF] : 0000; -- [empty memory]
+END;
