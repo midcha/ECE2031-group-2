@@ -9,8 +9,10 @@ This is the Lab 1 group 2 Fall 2026 ECE2031 group project.
 
 ### Stage 1 — Setup / Intro
 1. Choose a difficulty with **one switch** (one-hot):
-   - `SW9` = easy, `SW8` = medium, `SW7` = hard, `SW6` = extreme
-   - The chosen speed is shown on **HEX3..HEX0** (1 / 2 / 4 / 8).
+   - `SW9` = extreme, `SW8` = hard, `SW7` = medium, `SW6` = easy
+   - The chosen speed is shown on **HEX3..HEX0**.  **Nothing is selected by
+     default** — pick a difficulty before flipping SW0 (the display stays blank
+     and the game will not start otherwise).
 2. Flip **SW0 UP**. The target interval is revealed:
    - **HEX5 HEX4 HEX3** = target low, **HEX2 HEX1 HEX0** = target high
      (each read left-to-right, most-significant digit first)
@@ -37,10 +39,10 @@ This is the Lab 1 group 2 Fall 2026 ECE2031 group project.
 ### Difficulty table
 | Difficulty | Switch | Speed | Target interval |
 |------------|--------|-------|-----------------|
-| Easy       | SW9    | 1     | 300 – 700       |
-| Medium     | SW8    | 2     | 400 – 600       |
-| Hard       | SW7    | 4     | 450 – 550       |
-| Extreme    | SW6    | 8     | 480 – 520       |
+| Easy       | SW6    | 16    | 300 – 400       |
+| Medium     | SW7    | 64    | 400 – 450       |
+| Hard       | SW8    | 256   | 450 – 475       |
+| Extreme    | SW9    | 1024  | 475 – 480       |
 
 `END_INTERVAL`, the speeds, the target windows and `PENALTY` are constants at
 the top of `SCOMP/oscillating_timer_game.asm` and are easy to tune.

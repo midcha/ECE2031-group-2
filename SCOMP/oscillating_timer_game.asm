@@ -4,7 +4,8 @@
 ;
 ; ----------------------------------------------------------------------------
 ; STAGE 1 - INTRO / SETUP
-;   SW9 = easy, SW8 = medium, SW7 = hard, SW6 = extreme   (one-hot difficulty)
+;   SW9 = extreme, SW8 = hard, SW7 = medium, SW6 = easy  (one-hot difficulty)
+;   No difficulty is selected by default - the player must pick one.
 ;   The selected speed is shown on HEX3..HEX0.
 ;   Flip SW0 UP  -> the target interval is revealed on the 7-segment displays
 ;                   (HEX5 HEX4 HEX3 = low, HEX2 HEX1 HEX0 = high) and the
@@ -59,15 +60,22 @@ MAIN_LOOP:
 ST_SETUP:
     CALL APPLY_DIFFICULTY
 
-    ; show the chosen speed on the right four displays, LEDs off
+    ; show the chosen speed, or blank if no difficulty is selected
+    LOAD DIFF_VALID
+    JZERO SETUP_BLANK
     LOAD SPEED
     OUT HEX_RIGHT
+    JUMP SETUP_SHOWN
+SETUP_BLANK:
+    LOADI 0
+    OUT HEX_RIGHT
+SETUP_SHOWN:
     LOADI 0
     OUT HEX_LEFT
     LOADI 0
     OUT LEDS
 
-    ; SW0 rising edge -> reveal the target
+    ; SW0 rising edge -> reveal the target (only with a valid difficulty)
     IN SW
     STORE SWITCHES
     LOAD SWITCHES
@@ -76,6 +84,8 @@ ST_SETUP:
     JZERO SETUP_PREV
     LOAD PREV_SW0
     JPOS SETUP_PREV
+    LOAD DIFF_VALID
+    JZERO SETUP_PREV
     LOADI 1
     STORE STATE
 SETUP_PREV:
@@ -90,9 +100,18 @@ SETUP_PREV:
 ; ============================================================================
 ST_REVEAL:
     CALL APPLY_DIFFICULTY
+    LOAD DIFF_VALID
+    JZERO REVEAL_BLANK
     CALL SHOW_TARGET
     CALL SHOW_TARGET_LEDS
-
+    JUMP REVEAL_READSW
+REVEAL_BLANK:
+    LOADI 0
+    OUT HEX_RIGHT
+    OUT HEX_LEFT
+    LOADI 0
+    OUT LEDS
+REVEAL_READSW:
     IN SW
     STORE SWITCHES
     LOAD SWITCHES
@@ -101,7 +120,9 @@ ST_REVEAL:
     JNZ REVEAL_PREV          ; still up -> wait
     LOAD PREV_SW0
     JZERO REVEAL_PREV        ; already down -> wait
-    ; falling edge -> start the countdown
+    ; falling edge -> start the countdown (only with a valid difficulty)
+    LOAD DIFF_VALID
+    JZERO REVEAL_PREV
     LOADI 3
     STORE COUNTDOWN
     LOADI 2
@@ -269,21 +290,31 @@ APPLY_DIFFICULTY:
 
 ; ============================================================================
 ; READ_DIFFICULTY : decode SW9..SW6 (one-hot) into SPEED and TARGET_LOW/HIGH.
-;                   Priority: extreme > hard > medium > easy.
+;                   SW9 = extreme, SW8 = hard, SW7 = medium, SW6 = easy.
+;                   If no difficulty switch is on, DIFF_VALID is cleared and
+;                   SPEED/TARGET are left unchanged (nothing is defaulted).
 ; ============================================================================
 READ_DIFFICULTY:
     IN SW
     AND DIFF_MASK
     STORE DIFF_BITS
-    AND SW6_BIT
+    LOADI 1
+    STORE DIFF_VALID
+    LOAD DIFF_BITS
+    AND SW9_BIT
     JNZ DIFF_EXTREME
     LOAD DIFF_BITS
-    AND SW7_BIT
+    AND SW8_BIT
     JNZ DIFF_HARD
     LOAD DIFF_BITS
-    AND SW8_BIT
+    AND SW7_BIT
     JNZ DIFF_MEDIUM
-    JUMP DIFF_EASY
+    LOAD DIFF_BITS
+    AND SW6_BIT
+    JNZ DIFF_EASY
+    LOADI 0
+    STORE DIFF_VALID
+    RETURN
 
 DIFF_EASY:
     LOADI 0
@@ -664,16 +695,20 @@ INIT_GAME:
     STORE PAUSE_MASK
     STORE DIFFICULTY
     STORE DIFF_BITS
+    STORE DIFF_VALID
     STORE COUNTDOWN
     STORE BLINK_STATE
+    STORE SPEED
+    STORE TARGET_LOW
+    STORE TARGET_HIGH
 
-    CALL DIFF_EASY
-
+    ; the peripheral is configured by APPLY_DIFFICULTY once a difficulty is
+    ; picked; nothing is selected by default
     LOAD END_INTERVAL
     OUT PT_INTERVAL
     LOADI 0
     OUT PT_MAX
-    LOAD SPEED
+    LOADI 0
     OUT PT_SPEED
     RETURN
 
@@ -683,19 +718,19 @@ INIT_GAME:
 END_INTERVAL:    DW 1000   ; timer wraps back to 0 here
 PENALTY:         EQU 1     ; score added each time the end interval is reached
 
-SPD_EASY:        DW 1
-SPD_MEDIUM:      DW 2
-SPD_HARD:        DW 4
-SPD_EXTREME:     DW 8
+SPD_EASY:        DW 16
+SPD_MEDIUM:      DW 64
+SPD_HARD:        DW 256
+SPD_EXTREME:     DW 1024
 
 TGT_LO_EASY:     DW 300
-TGT_HI_EASY:     DW 700
+TGT_HI_EASY:     DW 400
 TGT_LO_MEDIUM:   DW 400
-TGT_HI_MEDIUM:   DW 600
+TGT_HI_MEDIUM:   DW 450
 TGT_LO_HARD:     DW 450
-TGT_HI_HARD:     DW 550
-TGT_LO_EXTREME:  DW 480
-TGT_HI_EXTREME:  DW 520
+TGT_HI_HARD:     DW 475
+TGT_LO_EXTREME:  DW 475
+TGT_HI_EXTREME:  DW 480
 
 C1000:           DW 1000
 C100:            DW 100
@@ -710,6 +745,7 @@ SW1_BIT:         DW 2
 SW6_BIT:         DW 64
 SW7_BIT:         DW 128
 SW8_BIT:         DW 256
+SW9_BIT:         DW 512
 DIFF_MASK:       DW 960     ; SW9..SW6  (0x3C0)
 
 ; ============================================================================
@@ -728,6 +764,7 @@ PREV_COUNT:   DW 0
 PAUSE_MASK:   DW 0
 DIFFICULTY:   DW 0
 DIFF_BITS:    DW 0
+DIFF_VALID:   DW 0
 COUNTDOWN:    DW 0
 SPEED:        DW 0
 TARGET_LOW:   DW 0
