@@ -5,17 +5,19 @@
 ; ----------------------------------------------------------------------------
 ; STAGE 1 - INTRO / SETUP
 ;   SW9 = easy, SW8 = medium, SW7 = hard, SW6 = extreme   (one-hot difficulty)
-;   The selected speed is shown on HEX5..HEX2.
+;   The selected speed is shown on HEX3..HEX0.
 ;   Flip SW0 UP  -> the target interval is revealed on the 7-segment displays
-;                   (left three digits = low, right three digits = high) and
-;                   the target window is shown as a bar on the LEDs.
+;                   (HEX5 HEX4 HEX3 = low, HEX2 HEX1 HEX0 = high) and the
+;                   target window is shown as a bar on the LEDs.  The
+;                   difficulty stays live here: changing SW9..SW6 updates the
+;                   displayed range and the speed the game will start with.
 ;   Flip SW0 DOWN -> a 3-2-1 countdown runs (7-segment + LEDs) and the game
 ;                   begins.
 ;
 ; STAGE 2 - GAME
 ;   The timer counts up from 0 to END_INTERVAL (1000) then wraps back to 0.
-;   Timer  -> HEX5..HEX2 (decimal)  and the LED bar
-;   Score  -> HEX1..HEX0 (decimal)
+;   Timer  -> HEX3..HEX0 (decimal)  and the LED bar
+;   Score  -> HEX5..HEX4 (decimal)
 ;   Flipping SW0 reverses the timer and adds 1 to the score.  If SW0 is
 ;   flipped while the timer is inside [low, high] the game ends; the final
 ;   score is shown (lower is better).  Each time the timer reaches
@@ -55,25 +57,19 @@ MAIN_LOOP:
 ; STAGE 1 : SETUP  - choose difficulty
 ; ============================================================================
 ST_SETUP:
-    IN SW
-    STORE SWITCHES
-    CALL READ_DIFFICULTY
+    CALL APPLY_DIFFICULTY
 
-    ; configure the timer peripheral for the selected difficulty
-    LOAD END_INTERVAL
-    OUT PT_INTERVAL
+    ; show the chosen speed on the right four displays, LEDs off
+    LOAD SPEED
+    OUT HEX_RIGHT
     LOADI 0
-    OUT PT_MAX
-    LOAD SPEED
-    OUT PT_SPEED
-
-    ; show the chosen speed on HEX5..HEX2, LEDs off
-    LOAD SPEED
-    OUT HEX_HI
+    OUT HEX_LEFT
     LOADI 0
     OUT LEDS
 
     ; SW0 rising edge -> reveal the target
+    IN SW
+    STORE SWITCHES
     LOAD SWITCHES
     AND SW0_BIT
     STORE CUR_SW0
@@ -89,8 +85,11 @@ SETUP_PREV:
 
 ; ============================================================================
 ; STAGE 1 : REVEAL  - show the target interval
+;   Difficulty (SW9..SW6) stays live here, so changing it updates the target
+;   range on the displays and the speed that the game will start with.
 ; ============================================================================
 ST_REVEAL:
+    CALL APPLY_DIFFICULTY
     CALL SHOW_TARGET
     CALL SHOW_TARGET_LEDS
 
@@ -198,7 +197,8 @@ PLAY_SW0_PREV:
 ; ============================================================================
 ST_OVER:
     CALL SHOW_SCORE4
-    CALL SHOW_SCORE
+    LOADI 0
+    OUT HEX_LEFT
     CALL BLINK_LEDS
     JUMP MAIN_LOOP
 
@@ -251,6 +251,20 @@ PAUSE_ON:
     ADDI WRAP_BIT
     OUT PT_CONTROL
     CALL DEBOUNCE
+    RETURN
+
+; ============================================================================
+; APPLY_DIFFICULTY : read the switches, then load the timer peripheral with the
+;                    matching speed / end interval.
+; ============================================================================
+APPLY_DIFFICULTY:
+    CALL READ_DIFFICULTY
+    LOAD END_INTERVAL
+    OUT PT_INTERVAL
+    LOADI 0
+    OUT PT_MAX
+    LOAD SPEED
+    OUT PT_SPEED
     RETURN
 
 ; ============================================================================
@@ -319,38 +333,39 @@ DIFF_EXTREME:
 ; DISPLAY ROUTINES
 ; ============================================================================
 
-; --- timer on HEX5..HEX2 as 4 decimal digits ---
+; --- timer on HEX3..HEX0 as 4 decimal digits (HEX3 most significant) ---
 SHOW_TIMER:
     LOAD CUR_TIMER
     STORE BCD_IN
     CALL BIN_TO_BCD
     CALL PACK_BCD4
     LOAD BCD_OUT
-    OUT HEX_HI
+    OUT HEX_RIGHT
     RETURN
 
-; --- score on HEX1..HEX0 as 2 decimal digits ---
+; --- score on HEX5..HEX4 as 2 decimal digits (HEX5 most significant) ---
 SHOW_SCORE:
     LOAD SCORE
     STORE BCD_IN
     CALL BIN_TO_BCD
     CALL PACK_BCD2
     LOAD BCD2_OUT
-    OUT HEX_LO
+    OUT HEX_LEFT
     RETURN
 
-; --- final score on HEX5..HEX2 as 4 decimal digits ---
+; --- final score on HEX3..HEX0 as 4 decimal digits ---
 SHOW_SCORE4:
     LOAD SCORE
     STORE BCD_IN
     CALL BIN_TO_BCD
     CALL PACK_BCD4
     LOAD BCD_OUT
-    OUT HEX_HI
+    OUT HEX_RIGHT
     RETURN
 
 ; --- target low/high (3 digits each) on the 7-segment displays ---
-;     HEX5..HEX2 = L2 L1 L0 H2      HEX1..HEX0 = H1 H0
+;     HEX5 HEX4 HEX3 = low   (low hundreds, low tens, low ones)
+;     HEX2 HEX1 HEX0 = high  (high hundreds, high tens, high ones)
 SHOW_TARGET:
     LOAD TARGET_LOW
     STORE BCD_IN
@@ -366,35 +381,50 @@ SHOW_TARGET:
     STORE BCD_IN
     CALL BIN_TO_BCD
 
+    ; HEX5 HEX4 = low hundreds, low tens
     LOAD L_HH
+    SHIFT 4
+    OR L_TT
+    OUT HEX_LEFT
+
+    ; HEX3 HEX2 HEX1 HEX0 = low ones, high hundreds, high tens, high ones
+    LOAD L_OO
     SHIFT 12
     STORE TMP
-    LOAD L_TT
+    LOAD BCD_H
     SHIFT 8
     OR TMP
     STORE TMP
-    LOAD L_OO
+    LOAD BCD_T
     SHIFT 4
     OR TMP
     STORE TMP
-    LOAD BCD_H
-    OR TMP
-    OUT HEX_HI
-
     LOAD BCD_O
-    SHIFT 4
-    OR BCD_T
-    OUT HEX_LO
+    OR TMP
+    OUT HEX_RIGHT
     RETURN
 
-; --- countdown digit on the 7-segment displays + LEDs ---
+; --- countdown digit on all six 7-segment displays + LEDs ---
 SHOW_COUNTDOWN:
     LOAD COUNTDOWN
-    OUT HEX_HI
+    SHIFT 12
+    STORE TMP
+    LOAD COUNTDOWN
+    SHIFT 8
+    OR TMP
+    STORE TMP
+    LOAD COUNTDOWN
+    SHIFT 4
+    OR TMP
+    STORE TMP
+    LOAD COUNTDOWN
+    OR TMP
+    OUT HEX_RIGHT
+
     LOAD COUNTDOWN
     SHIFT 4
     OR COUNTDOWN
-    OUT HEX_LO
+    OUT HEX_LEFT
 
     LOAD COUNTDOWN
     SUB THREE
@@ -507,11 +537,11 @@ PACK_BCD4:
     STORE BCD_OUT
     RETURN
 
-; --- pack BCD_T BCD_O -> BCD2_OUT (HEX1 = tens, HEX0 = ones) ---
+; --- pack BCD_T BCD_O -> BCD2_OUT (HEX5 = tens, HEX4 = ones) ---
 PACK_BCD2:
-    LOAD BCD_O
+    LOAD BCD_T
     SHIFT 4
-    OR BCD_T
+    OR BCD_O
     STORE BCD2_OUT
     RETURN
 
@@ -730,8 +760,8 @@ D3:           DW 0
 ; ============================================================================
 SW:           EQU 0
 LEDS:         EQU 1
-HEX_HI:       EQU 4       ; HEX5..HEX2 (4 digits)
-HEX_LO:       EQU 5       ; HEX1..HEX0 (2 digits, HEX1 = low nibble)
+HEX_RIGHT:    EQU 4       ; HEX3..HEX0 (4 digits, HEX3 = most significant)
+HEX_LEFT:     EQU 5       ; HEX5..HEX4 (2 digits, HEX5 = most significant)
 
 PT_INTERVAL:  EQU 32      ; 0x20
 PT_SPEED:     EQU 33      ; 0x21

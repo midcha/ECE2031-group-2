@@ -10,22 +10,25 @@ This is the Lab 1 group 2 Fall 2026 ECE2031 group project.
 ### Stage 1 — Setup / Intro
 1. Choose a difficulty with **one switch** (one-hot):
    - `SW9` = easy, `SW8` = medium, `SW7` = hard, `SW6` = extreme
-   - The chosen speed is shown on **HEX5..HEX2** (1 / 2 / 4 / 8).
+   - The chosen speed is shown on **HEX3..HEX0** (1 / 2 / 4 / 8).
 2. Flip **SW0 UP**. The target interval is revealed:
-   - **HEX5..HEX3** = target low, **HEX2..HEX0** = target high
+   - **HEX5 HEX4 HEX3** = target low, **HEX2 HEX1 HEX0** = target high
+     (each read left-to-right, most-significant digit first)
    - The LEDs show the target window as a bar.
+   - The difficulty stays **live** here — flipping `SW9..SW6` updates the
+     displayed range *and* the speed the game will start with.
 3. Flip **SW0 DOWN**. A **3-2-1** countdown runs on the 7-segment displays and
    the LEDs, then the game begins.
 
 ### Stage 2 — Game
 - The timer counts up from `0` to the **end interval (1000)**, then wraps back
   to `0`.  Speed depends on the difficulty.
-- **HEX5..HEX2** = timer (decimal), **HEX1..HEX0** = score (decimal), the LEDs
+- **HEX3..HEX0** = timer (decimal), **HEX5..HEX4** = score (decimal), the LEDs
   show the timer as a bar.
 - Flip **SW0** to reverse the timer.  Every flip adds **1** to the score.
 - If **SW0 is flipped while the timer is inside the target interval the game
   ends** — your final score is the number of flips (lower is better).  The
-  final score is shown on **HEX5..HEX2**.
+  final score is shown on **HEX3..HEX0**.
 - If the timer reaches the end interval without being stopped, the score
   increases by `PENALTY` (default `1`) each time it wraps.
 - **SW1** = pause / resume.
