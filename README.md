@@ -4,7 +4,67 @@ This is the Lab 1 group 2 Fall 2026 ECE2031 group project.
 1. Open `vhdl/Peripheral_Full_Project/SCOMP.qpf` in Quartus
 2. **Processing → Start Compilation**.
 3. **Tools → Programmer** → program the DE10 board
-4. Flip **SW0** to play.
+
+## The Game — "Stop the Timer"
+
+### Stage 1 — Setup / Intro
+1. Choose a difficulty with **one switch** (one-hot):
+   - `SW9` = easy, `SW8` = medium, `SW7` = hard, `SW6` = extreme
+   - The chosen speed is shown on **HEX5..HEX2** (1 / 2 / 4 / 8).
+2. Flip **SW0 UP**. The target interval is revealed:
+   - **HEX5..HEX3** = target low, **HEX2..HEX0** = target high
+   - The LEDs show the target window as a bar.
+3. Flip **SW0 DOWN**. A **3-2-1** countdown runs on the 7-segment displays and
+   the LEDs, then the game begins.
+
+### Stage 2 — Game
+- The timer counts up from `0` to the **end interval (1000)**, then wraps back
+  to `0`.  Speed depends on the difficulty.
+- **HEX5..HEX2** = timer (decimal), **HEX1..HEX0** = score (decimal), the LEDs
+  show the timer as a bar.
+- Flip **SW0** to reverse the timer.  Every flip adds **1** to the score.
+- If **SW0 is flipped while the timer is inside the target interval the game
+  ends** — your final score is the number of flips (lower is better).  The
+  final score is shown on **HEX5..HEX2**.
+- If the timer reaches the end interval without being stopped, the score
+  increases by `PENALTY` (default `1`) each time it wraps.
+- **SW1** = pause / resume.
+- **KEY0** = reset.
+
+### Difficulty table
+| Difficulty | Switch | Speed | Target interval |
+|------------|--------|-------|-----------------|
+| Easy       | SW9    | 1     | 300 – 700       |
+| Medium     | SW8    | 2     | 400 – 600       |
+| Hard       | SW7    | 4     | 450 – 550       |
+| Extreme    | SW6    | 8     | 480 – 520       |
+
+`END_INTERVAL`, the speeds, the target windows and `PENALTY` are constants at
+the top of `SCOMP/oscillating_timer_game.asm` and are easy to tune.
+
+## Rebuilding the program
+`game.mif` (loaded by `SCOMP.vhd`) is assembled from
+`SCOMP/oscillating_timer_game.asm`.  `SCOMP/assemble.py` reproduces the `scasm`
+output:
+
+```
+python SCOMP/assemble.py SCOMP/oscillating_timer_game.asm vhdl/Peripheral_Full_Project/game.mif
+```
+
+## Timer peripheral (`vhdl/Peripheral_Full_Project/peripheral.vhd`)
+Register map (base `0x20`):
+
+| Addr | Name     | R/W | Notes |
+|------|----------|-----|-------|
+| 0x20 | INTERVAL | W   | end interval (loaded on restart) |
+| 0x21 | SPEED    | W   | tick rate = `BASE_TICK_HZ * SPEED` |
+| 0x22 | MAX      | W   | stop after N intervals (0 = never) |
+| 0x23 | CONTROL  | W   | bitfield, see below |
+| 0x24 | TIMER    | R   | current position |
+| 0x25 | COUNT    | R   | number of end-interval wraps |
+
+CONTROL bits: `0` restart, `1` up, `2` pause, `3` irq, `4` ack, `5` reverse,
+`6` **wrap-at-end** (new — wraps to 0 at INTERVAL instead of reversing).
 
 ### Roles:
 #### VHDL:

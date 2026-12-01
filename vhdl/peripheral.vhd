@@ -34,6 +34,7 @@ architecture rtl of scomp_oscillating_timer is
     constant CTRL_IRQ     : natural := 3;
     constant CTRL_ACK     : natural := 4;
     constant CTRL_REVERSE : natural := 5;
+    constant CTRL_WRAP    : natural := 6;
 
     constant BASE_PERIOD : natural := CLOCK_HZ / BASE_TICK_HZ;
     signal phase         : natural range 0 to BASE_PERIOD - 1;
@@ -44,6 +45,7 @@ architecture rtl of scomp_oscillating_timer is
     signal effective_max : unsigned(15 downto 0);
     signal pause_cfg     : std_logic;
     signal irq_enable    : std_logic;
+    signal wrap_mode     : std_logic;
 
     signal interval_limit : unsigned(15 downto 0);
     signal position       : unsigned(15 downto 0);
@@ -112,6 +114,7 @@ begin
                 max_cfg      <= (others => '0');
                 pause_cfg    <= '0';
                 irq_enable   <= '0';
+                wrap_mode    <= '0';
             else
                 -- A strobe held across several clocks still performs one OUT.
                 write_seen <= io_write;
@@ -125,6 +128,7 @@ begin
                     elsif io_addr = ADDR_CONTROL then
                         pause_cfg  <= io_data(CTRL_PAUSE);
                         irq_enable <= io_data(CTRL_IRQ);
+                        wrap_mode  <= io_data(CTRL_WRAP);
                     end if;
                 end if;
             end if;
@@ -182,18 +186,38 @@ begin
                         counting_up <= not counting_up;
                     end if;
                 elsif tick_en = '1' and interval_limit /= 0 then
-                    if counting_up = '1' then
-                        next_position := position + 1;
+                    if wrap_mode = '1' then
+                        -- Wrap at the endpoints instead of reversing: reaching
+                        -- INTERVAL resets to 0, reaching 0 resets to INTERVAL.
+                        if counting_up = '1' then
+                            if position >= interval_limit then
+                                position  <= (others => '0');
+                                completed <= completed + 1;
+                                pending   <= '1';
+                            else
+                                position <= position + 1;
+                            end if;
+                        else
+                            if position = 0 then
+                                position <= interval_limit;
+                            else
+                                position <= position - 1;
+                            end if;
+                        end if;
                     else
-                        next_position := position - 1;
-                    end if;
+                        if counting_up = '1' then
+                            next_position := position + 1;
+                        else
+                            next_position := position - 1;
+                        end if;
 
-                    position <= next_position;
+                        position <= next_position;
 
-                    if next_position = 0 or next_position = interval_limit then
-                        counting_up <= not counting_up;
-                        completed   <= completed + 1;
-                        pending     <= '1';
+                        if next_position = 0 or next_position = interval_limit then
+                            counting_up <= not counting_up;
+                            completed   <= completed + 1;
+                            pending     <= '1';
+                        end if;
                     end if;
                 end if;
             end if;

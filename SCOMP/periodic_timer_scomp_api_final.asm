@@ -32,6 +32,10 @@
 ;   bit 3 =  8  IRQ enable    persistent setting; 1=enabled, 0=disabled
 ;   bit 4 = 16  acknowledge   one-shot; clears pending event
 ;   bit 5 = 32  reverse       one-shot; only between endpoints
+;   bit 6 = 64  wrap-at-end   persistent setting; when set the timer wraps
+;                             (INTERVAL -> 0 and 0 -> INTERVAL) instead of
+;                             auto-reversing, and COUNT increments on the
+;                             INTERVAL wrap
 ;
 ; IMPORTANT: Every OUT PT_CONTROL overwrites bits 2 and 3.
 ; PauseMask and IRQMask track those bits so sending a command does
