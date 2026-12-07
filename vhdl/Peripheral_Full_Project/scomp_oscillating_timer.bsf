@@ -60,13 +60,6 @@ on the Quartus Prime software download page.
 		(line (pt 0 96)(pt 16 96)(line_width 1))
 	)
 	(port
-		(pt 208 48)
-		(output)
-		(text "irq" (rect 0 0 9 12)(font "Arial" ))
-		(text "irq" (rect 178 43 187 55)(font "Arial" ))
-		(line (pt 208 48)(pt 192 48)(line_width 1))
-	)
-	(port
 		(pt 208 32)
 		(bidir)
 		(text "io_data[15..0]" (rect 0 0 51 12)(font "Arial" ))

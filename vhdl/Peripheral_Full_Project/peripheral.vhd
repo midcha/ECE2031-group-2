@@ -14,8 +14,7 @@ entity scomp_oscillating_timer is
         io_addr  : in    std_logic_vector(10 downto 0);
         io_read  : in    std_logic;
         io_write : in    std_logic;
-        io_data  : inout std_logic_vector(15 downto 0);
-        irq      : out   std_logic
+        io_data  : inout std_logic_vector(15 downto 0)
     );
 end entity;
 
@@ -31,8 +30,6 @@ architecture rtl of scomp_oscillating_timer is
     constant CTRL_RESTART : natural := 0;
     constant CTRL_UP      : natural := 1;
     constant CTRL_PAUSE   : natural := 2;
-    constant CTRL_IRQ     : natural := 3;
-    constant CTRL_ACK     : natural := 4;
     constant CTRL_REVERSE : natural := 5;
     constant CTRL_WRAP    : natural := 6;
 
@@ -44,14 +41,12 @@ architecture rtl of scomp_oscillating_timer is
     signal max_cfg       : unsigned(15 downto 0);
     signal effective_max : unsigned(15 downto 0);
     signal pause_cfg     : std_logic;
-    signal irq_enable    : std_logic;
     signal wrap_mode     : std_logic;
 
     signal interval_limit : unsigned(15 downto 0);
     signal position       : unsigned(15 downto 0);
     signal completed      : unsigned(15 downto 0);
     signal counting_up    : std_logic;
-    signal pending        : std_logic;
 
     signal write_seen     : std_logic;
     signal write_access   : std_logic;
@@ -59,7 +54,6 @@ architecture rtl of scomp_oscillating_timer is
     signal speed_write    : std_logic;
     signal control_write  : std_logic;
     signal restart        : std_logic;
-    signal ack            : std_logic;
     signal reverse_dir    : std_logic;
     signal manual_pause   : std_logic;
     signal limit_reached  : std_logic;
@@ -69,8 +63,6 @@ begin
     assert CLOCK_HZ mod BASE_TICK_HZ = 0 and BASE_PERIOD > 0
         report "CLOCK_HZ must be an integer multiple of BASE_TICK_HZ"
         severity failure;
-
-    irq <= pending and irq_enable;
 
     write_access  <= '1' when resetn = '1' and io_write = '1' and io_read = '0'
                               and write_seen = '0' else '0';
@@ -87,7 +79,6 @@ begin
                (others => 'Z');
 
     restart      <= io_data(CTRL_RESTART) when control_write = '1' else '0';
-    ack          <= io_data(CTRL_ACK)     when control_write = '1' else '0';
     reverse_dir  <= io_data(CTRL_REVERSE) when control_write = '1' else '0';
     manual_pause <= io_data(CTRL_PAUSE)   when control_write = '1' else pause_cfg;
 
@@ -113,10 +104,9 @@ begin
                 speed        <= to_unsigned(1, speed'length);
                 max_cfg      <= (others => '0');
                 pause_cfg    <= '0';
-                irq_enable   <= '0';
                 wrap_mode    <= '0';
             else
-                -- A strobe held across several clocks still performs one OUT.
+                -- Require the write strobe to go low before accepting another OUT.
                 write_seen <= io_write;
                 if write_access = '1' then
                     if io_addr = ADDR_INTERVAL then
@@ -127,7 +117,6 @@ begin
                         max_cfg <= unsigned(io_data);
                     elsif io_addr = ADDR_CONTROL then
                         pause_cfg  <= io_data(CTRL_PAUSE);
-                        irq_enable <= io_data(CTRL_IRQ);
                         wrap_mode  <= io_data(CTRL_WRAP);
                     end if;
                 end if;
@@ -161,13 +150,11 @@ begin
                 position       <= (others => '0');
                 completed      <= (others => '0');
                 counting_up    <= '1';
-                pending        <= '0';
 
             elsif restart = '1' then
                 interval_limit <= unsigned(interval_cfg);
                 completed      <= (others => '0');
                 counting_up    <= io_data(CTRL_UP);
-                pending        <= '0';
 
                 if io_data(CTRL_UP) = '1' then
                     position <= (others => '0');
@@ -175,51 +162,34 @@ begin
                     position <= unsigned(interval_cfg);
                 end if;
 
-            else
-                if ack = '1' then
-                    pending <= '0';
+            elsif reverse_dir = '1' then
+                -- The current mode already determines how to leave an endpoint.
+                if position /= 0 and position /= interval_limit then
+                    counting_up <= not counting_up;
                 end if;
 
-                if reverse_dir = '1' then
-                    -- At a boundary only the inward direction is valid.
-                    if position /= 0 and position /= interval_limit then
-                        counting_up <= not counting_up;
-                    end if;
-                elsif tick_en = '1' and interval_limit /= 0 then
-                    if wrap_mode = '1' then
-                        -- Wrap at the endpoints instead of reversing: reaching
-                        -- INTERVAL resets to 0, reaching 0 resets to INTERVAL.
-                        if counting_up = '1' then
-                            if position >= interval_limit then
-                                position  <= (others => '0');
-                                completed <= completed + 1;
-                                pending   <= '1';
-                            else
-                                position <= position + 1;
-                            end if;
-                        else
-                            if position = 0 then
-                                position <= interval_limit;
-                            else
-                                position <= position - 1;
-                            end if;
-                        end if;
-                    else
-                        if counting_up = '1' then
-                            next_position := position + 1;
-                        else
-                            next_position := position - 1;
-                        end if;
-
-                        position <= next_position;
-
-                        if next_position = 0 or next_position = interval_limit then
-                            counting_up <= not counting_up;
-                            completed   <= completed + 1;
-                            pending     <= '1';
-                        end if;
-                    end if;
+            elsif tick_en = '1' and interval_limit /= 0 then
+                if counting_up = '1' then
+                    next_position := position + 1;
+                else
+                    next_position := position - 1;
                 end if;
+
+                if wrap_mode = '1' then
+                    -- A wrap starts at an endpoint. Only INTERVAL to zero counts.
+                    if counting_up = '1' and position >= interval_limit then
+                        next_position := (others => '0');
+                        completed     <= completed + 1;
+                    elsif counting_up /= '1' and position = 0 then
+                        next_position := interval_limit;
+                    end if;
+                elsif next_position = 0 or next_position = interval_limit then
+                    -- Oscillation counts on arrival and reverses for the next tick.
+                    counting_up <= not counting_up;
+                    completed   <= completed + 1;
+                end if;
+
+                position <= next_position;
             end if;
         end if;
     end process;

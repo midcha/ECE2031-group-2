@@ -9,11 +9,12 @@ Supported mnemonics:   NOP LOAD STORE LOADI ADD SUB ADDI AND OR XOR SHIFT
                        JUMP JNEG JPOS JZERO JNZ CALL RETURN IN OUT
 
 Usage:
-    python assemble.py input.asm output.mif
+    python assemble.py input.asm output.mif [--library routines.asm]
 """
 
+import argparse
 import re
-import sys
+from pathlib import Path
 
 OPCODES = {
     "NOP": 0x00,
@@ -112,21 +113,27 @@ def assemble(text):
     symbols = {}
     addr = 0
     addr_of = []  # (index, address) for emitting lines
+    occupied = set()
     for i, (raw, label, mnem, ops) in enumerate(lines):
         if mnem == "ORG":
             addr = resolve(ops[0], symbols)
             continue
+        if label in symbols:
+            raise ValueError(f"duplicate symbol: {label}")
         if mnem == "EQU":
             if not label:
                 raise ValueError(f"EQU without label: {raw}")
             symbols[label] = resolve(ops[0], symbols)
             continue
         if label:
-            if label in symbols:
-                raise ValueError(f"duplicate symbol: {label}")
             symbols[label] = addr
         if mnem is None:
             continue
+        if not 0 <= addr < DEPTH:
+            raise ValueError(f"address {addr} is outside SCOMP memory (0..{DEPTH - 1}): {raw}")
+        if addr in occupied:
+            raise ValueError(f"address {addr} is assigned twice: {raw}")
+        occupied.add(addr)
         addr_of.append((i, addr))
         addr += 1
 
@@ -174,7 +181,7 @@ def format_mif(words):
     next_addr = 0
     for a, w, raw in words:
         lines.append(f"{a:04X}: {w:04X}; -- {raw}")
-        next_addr = a + 1
+        next_addr = max(next_addr, a + 1)
     if next_addr <= DEPTH - 1:
         lines.append(f"[{next_addr:04X}..{DEPTH - 1:04X}] : 0000; -- [empty memory]")
     lines.append("END;")
@@ -182,14 +189,23 @@ def format_mif(words):
 
 
 def main():
-    if len(sys.argv) != 3:
-        print(__doc__)
-        sys.exit(1)
-    with open(sys.argv[1], "r", encoding="utf-8") as f:
-        text = f.read()
-    words = assemble(text)
-    with open(sys.argv[2], "w", encoding="utf-8", newline="\n") as f:
-        f.write(format_mif(words))
+    parser = argparse.ArgumentParser(description="Assemble SCOMP source into a Quartus MIF.")
+    parser.add_argument("input", type=Path, help="program source containing the entry point")
+    parser.add_argument("output", type=Path, help="MIF to write")
+    parser.add_argument(
+        "--library", type=Path, action="append", default=[],
+        help="assembly source to append after the program",
+    )
+    args = parser.parse_args()
+
+    try:
+        sources = [args.input, *args.library]
+        source = "\n".join(path.read_text(encoding="utf-8") for path in sources)
+        mif = format_mif(assemble(source))
+        with args.output.open("w", encoding="utf-8", newline="\n") as output:
+            output.write(mif)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
 
 
 if __name__ == "__main__":

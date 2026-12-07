@@ -1,48 +1,12 @@
-; ============================================================================
-; ECE 2031 - "Stop the Timer"  (SCOMP game)
-; Group 2  -  overhauled game
-;
-; ----------------------------------------------------------------------------
-; STAGE 1 - INTRO / SETUP
-;   SW9 = extreme, SW8 = hard, SW7 = medium, SW6 = easy  (one-hot difficulty)
-;   No difficulty is selected by default - the player must pick one.
-;   The selected speed is shown on HEX3..HEX0.
-;   Flip SW0 UP  -> the target interval is revealed on the 7-segment displays
-;                   (HEX5 HEX4 HEX3 = low, HEX2 HEX1 HEX0 = high) and the
-;                   target window is shown as a bar on the LEDs.  The
-;                   difficulty stays live here: changing SW9..SW6 updates the
-;                   displayed range and the speed the game will start with.
-;   Flip SW0 DOWN -> a 3-2-1 countdown runs (7-segment + LEDs) and the game
-;                   begins.
-;
-; STAGE 2 - GAME
-;   The timer counts up from 0 to END_INTERVAL (1000) then wraps back to 0.
-;   Timer  -> HEX3..HEX0 (decimal)  and the LED bar
-;   Score  -> HEX5..HEX4 (decimal)
-;   Flipping SW0 reverses the timer and adds 1 to the score.  If SW0 is
-;   flipped while the timer is inside [low, high] the game ends; the final
-;   score is shown (lower is better).  Each time the timer reaches
-;   END_INTERVAL without being stopped the score increases by PENALTY.
-;   SW1 = pause / resume.   KEY0 = reset.
-;
-; ----------------------------------------------------------------------------
-; SCOMP timer-peripheral register map (BASE_ADDR = 0x20)
-;   0x20 INTERVAL (end interval, write)      0x24 TIMER  (position, read)
-;   0x21 SPEED    (write)                     0x25 COUNT  (wraps, read)
-;   0x22 MAX      (write)
-;   0x23 CONTROL  (bitfield, write)
-;        bit0 restart, bit1 up, bit2 pause, bit3 irq,
-;        bit4 ack, bit5 reverse, bit6 wrap-at-end (new)
-; ============================================================================
+; Stop the Timer, ECE 2031 Group 2
+; See README.md for the game controls and timer register map.
 
 ORG 0
 
 START:
     CALL INIT_GAME
 
-; ----------------------------------------------------------------------------
-; State dispatch: 0 setup, 1 reveal, 2 countdown, 3 play, 4 over
-; ----------------------------------------------------------------------------
+; STATE values follow the order of these checks, starting at 0 for setup.
 MAIN_LOOP:
     LOAD STATE
     JZERO ST_SETUP
@@ -54,13 +18,10 @@ MAIN_LOOP:
     JZERO ST_PLAY
     JUMP ST_OVER
 
-; ============================================================================
-; STAGE 1 : SETUP  - choose difficulty
-; ============================================================================
 ST_SETUP:
     CALL APPLY_DIFFICULTY
 
-    ; show the chosen speed, or blank if no difficulty is selected
+    ; Show the speed in hex, or zero with no difficulty selected.
     LOAD DIFF_VALID
     JZERO SETUP_BLANK
     LOAD SPEED
@@ -75,7 +36,7 @@ SETUP_SHOWN:
     LOADI 0
     OUT LEDS
 
-    ; SW0 rising edge -> reveal the target (only with a valid difficulty)
+    ; SW0 must rise while a difficulty is selected.
     IN SW
     STORE SWITCHES
     LOAD SWITCHES
@@ -93,12 +54,8 @@ SETUP_PREV:
     STORE PREV_SW0
     JUMP MAIN_LOOP
 
-; ============================================================================
-; STAGE 1 : REVEAL  - show the target interval
-;   Difficulty (SW9..SW6) stays live here, so changing it updates the target
-;   range on the displays and the speed that the game will start with.
-; ============================================================================
 ST_REVEAL:
+    ; Keep the target and starting speed tied to the switches during the preview.
     CALL APPLY_DIFFICULTY
     LOAD DIFF_VALID
     JZERO REVEAL_BLANK
@@ -117,10 +74,10 @@ REVEAL_READSW:
     LOAD SWITCHES
     AND SW0_BIT
     STORE CUR_SW0
-    JNZ REVEAL_PREV          ; still up -> wait
+    ; Start the countdown on SW0's falling edge with a difficulty selected.
+    JNZ REVEAL_PREV
     LOAD PREV_SW0
-    JZERO REVEAL_PREV        ; already down -> wait
-    ; falling edge -> start the countdown (only with a valid difficulty)
+    JZERO REVEAL_PREV
     LOAD DIFF_VALID
     JZERO REVEAL_PREV
     LOADI 3
@@ -132,9 +89,6 @@ REVEAL_PREV:
     STORE PREV_SW0
     JUMP MAIN_LOOP
 
-; ============================================================================
-; STAGE 1 : COUNTDOWN  - 3, 2, 1
-; ============================================================================
 ST_COUNTDOWN:
     CALL SHOW_COUNTDOWN
     CALL DELAY
@@ -143,7 +97,6 @@ ST_COUNTDOWN:
     STORE COUNTDOWN
     JNZ COUNTDOWN_LOOP
 
-    ; countdown finished -> start the timer and the game
     LOADI 0
     STORE PAUSE_MASK
     LOADI CMD_START
@@ -153,6 +106,8 @@ ST_COUNTDOWN:
     STORE SCORE
     IN PT_COUNT
     STORE PREV_COUNT
+
+    ; Record switch levels before play so a switch held up doesn't count as a new press.
     IN SW
     AND SW0_BIT
     STORE PREV_SW0
@@ -164,9 +119,6 @@ ST_COUNTDOWN:
 COUNTDOWN_LOOP:
     JUMP MAIN_LOOP
 
-; ============================================================================
-; STAGE 2 : PLAY
-; ============================================================================
 ST_PLAY:
     IN PT_TIMER
     STORE CUR_TIMER
@@ -174,7 +126,7 @@ ST_PLAY:
     STORE CUR_COUNT
     SUB PREV_COUNT
     JZERO PLAY_NO_PEN
-    ; the timer wrapped at the end interval -> penalty
+    ; Add one penalty when the upward wrap count changes.
     LOAD SCORE
     ADDI PENALTY
     STORE SCORE
@@ -184,7 +136,7 @@ PLAY_NO_PEN:
     IN SW
     STORE SWITCHES
 
-    ; SW1 -> pause / resume
+    ; Only a rising edge on SW1 toggles pause.
     LOAD SWITCHES
     AND SW1_BIT
     STORE CUR_SW1
@@ -196,7 +148,7 @@ PLAY_SW1_PREV:
     LOAD CUR_SW1
     STORE PREV_SW1
 
-    ; SW0 -> flip (reverse) / end the game
+    ; Only a rising edge on SW0 counts as an attempt.
     LOAD SWITCHES
     AND SW0_BIT
     STORE CUR_SW0
@@ -213,9 +165,6 @@ PLAY_SW0_PREV:
     CALL SHOW_TIMER_LEDS
     JUMP MAIN_LOOP
 
-; ============================================================================
-; STAGE 2 : OVER  - show the final score
-; ============================================================================
 ST_OVER:
     CALL SHOW_SCORE4
     LOADI 0
@@ -223,15 +172,12 @@ ST_OVER:
     CALL BLINK_LEDS
     JUMP MAIN_LOOP
 
-; ============================================================================
-; HANDLE_FLIP : SW0 was flipped.  +1 score; end the game if inside the target,
-;               otherwise reverse the timer.
-; ============================================================================
 HANDLE_FLIP:
     LOAD SCORE
     ADDI 1
     STORE SCORE
 
+    ; Both ends of the target window count as a hit.
     LOAD CUR_TIMER
     SUB TARGET_LOW
     JNEG FLIP_OUT
@@ -239,13 +185,13 @@ HANDLE_FLIP:
     SUB CUR_TIMER
     JNEG FLIP_OUT
 
-    ; inside the target -> game over
     LOADI 4
     STORE STATE
     CALL DEBOUNCE
     RETURN
 
 FLIP_OUT:
+    ; Keep the current pause setting and wrap mode when sending reverse.
     LOAD PAUSE_MASK
     ADDI CMD_REVERSE
     ADDI WRAP_BIT
@@ -253,13 +199,9 @@ FLIP_OUT:
     CALL DEBOUNCE
     RETURN
 
-; ============================================================================
-; TOGGLE_PAUSE : SW1 toggles the peripheral pause bit.
-; ============================================================================
 TOGGLE_PAUSE:
     LOAD PAUSE_MASK
     JZERO PAUSE_ON
-    ; currently paused -> resume
     LOADI 0
     STORE PAUSE_MASK
     ADDI WRAP_BIT
@@ -274,10 +216,7 @@ PAUSE_ON:
     CALL DEBOUNCE
     RETURN
 
-; ============================================================================
-; APPLY_DIFFICULTY : read the switches, then load the timer peripheral with the
-;                    matching speed / end interval.
-; ============================================================================
+; Update the timer registers on each setup or preview pass.
 APPLY_DIFFICULTY:
     CALL READ_DIFFICULTY
     LOAD END_INTERVAL
@@ -288,12 +227,8 @@ APPLY_DIFFICULTY:
     OUT PT_SPEED
     RETURN
 
-; ============================================================================
-; READ_DIFFICULTY : decode SW9..SW6 (one-hot) into SPEED and TARGET_LOW/HIGH.
-;                   SW9 = extreme, SW8 = hard, SW7 = medium, SW6 = easy.
-;                   If no difficulty switch is on, DIFF_VALID is cleared and
-;                   SPEED/TARGET are left unchanged (nothing is defaulted).
-; ============================================================================
+; The highest active switch in SW9..SW6 wins.
+; With all four off, clear DIFF_VALID and keep the last speed and target.
 READ_DIFFICULTY:
     IN SW
     AND DIFF_MASK
@@ -360,11 +295,8 @@ DIFF_EXTREME:
     STORE TARGET_HIGH
     RETURN
 
-; ============================================================================
-; DISPLAY ROUTINES
-; ============================================================================
+; Seven-segment displays
 
-; --- timer on HEX3..HEX0 as 4 decimal digits (HEX3 most significant) ---
 SHOW_TIMER:
     LOAD CUR_TIMER
     STORE BCD_IN
@@ -374,7 +306,7 @@ SHOW_TIMER:
     OUT HEX_RIGHT
     RETURN
 
-; --- score on HEX5..HEX4 as 2 decimal digits (HEX5 most significant) ---
+; During play there are two digits available for the score.
 SHOW_SCORE:
     LOAD SCORE
     STORE BCD_IN
@@ -384,7 +316,6 @@ SHOW_SCORE:
     OUT HEX_LEFT
     RETURN
 
-; --- final score on HEX3..HEX0 as 4 decimal digits ---
 SHOW_SCORE4:
     LOAD SCORE
     STORE BCD_IN
@@ -394,13 +325,12 @@ SHOW_SCORE4:
     OUT HEX_RIGHT
     RETURN
 
-; --- target low/high (3 digits each) on the 7-segment displays ---
-;     HEX5 HEX4 HEX3 = low   (low hundreds, low tens, low ones)
-;     HEX2 HEX1 HEX0 = high  (high hundreds, high tens, high ones)
 SHOW_TARGET:
     LOAD TARGET_LOW
     STORE BCD_IN
     CALL BIN_TO_BCD
+
+    ; Save the low bound's digits before converting the high bound.
     LOAD BCD_H
     STORE L_HH
     LOAD BCD_T
@@ -435,7 +365,6 @@ SHOW_TARGET:
     OUT HEX_RIGHT
     RETURN
 
-; --- countdown digit on all six 7-segment displays + LEDs ---
 SHOW_COUNTDOWN:
     LOAD COUNTDOWN
     SHIFT 12
@@ -457,6 +386,7 @@ SHOW_COUNTDOWN:
     OR COUNTDOWN
     OUT HEX_LEFT
 
+    ; Light three LEDs for each count remaining.
     LOAD COUNTDOWN
     SUB THREE
     JZERO CD_LED3
@@ -475,7 +405,6 @@ CD_LED3:
     OUT LEDS
     RETURN
 
-; --- timer position as a 10-LED bar ---
 SHOW_TIMER_LEDS:
     LOAD CUR_TIMER
     CALL DIV100_BAR
@@ -485,7 +414,7 @@ SHOW_TIMER_LEDS:
     OUT LEDS
     RETURN
 
-; --- target window as a 10-LED bar ---
+; The difference between the rounded bars shows the target window.
 SHOW_TARGET_LEDS:
     LOAD TARGET_LOW
     CALL DIV100_BAR
@@ -502,11 +431,7 @@ SHOW_TARGET_LEDS:
     OUT LEDS
     RETURN
 
-; ============================================================================
-; MATH HELPERS
-; ============================================================================
-
-; --- binary -> 4 BCD digits (BCD_TH BCD_H BCD_T BCD_O) ---
+; Extract the decimal digits by subtracting each place value.
 BIN_TO_BCD:
     LOAD BCD_IN
     STORE BCD_R
@@ -550,7 +475,7 @@ T_DONE:
     STORE BCD_O
     RETURN
 
-; --- pack BCD_TH BCD_H BCD_T BCD_O -> BCD_OUT (nibble per digit) ---
+; The display port takes one digit per nibble.
 PACK_BCD4:
     LOAD BCD_TH
     SHIFT 12
@@ -568,7 +493,6 @@ PACK_BCD4:
     STORE BCD_OUT
     RETURN
 
-; --- pack BCD_T BCD_O -> BCD2_OUT (HEX5 = tens, HEX4 = ones) ---
 PACK_BCD2:
     LOAD BCD_T
     SHIFT 4
@@ -576,7 +500,7 @@ PACK_BCD2:
     STORE BCD2_OUT
     RETURN
 
-; --- AC / 100 -> BAR (0..10) ---
+; One LED for each full 100 counts.
 DIV100_BAR:
     STORE DIV_TMP
     LOADI 0
@@ -593,7 +517,7 @@ DIV_LOOP:
 DIV_DONE:
     RETURN
 
-; --- AC (bar 0..10) -> LED_MASK = (1 << bar) - 1 ---
+; Set one low bit in LED_MASK for each count in AC.
 MASK_FROM_BAR:
     STORE BAR_CNT
     LOADI 0
@@ -612,11 +536,7 @@ MASK_LOOP:
 MASK_DONE:
     RETURN
 
-; ============================================================================
-; DELAYS
-; ============================================================================
-
-; --- ~0.18 s busy wait ---
+; Busy wait between countdown digits and LED flashes.
 DELAY:
     LOADI 20
     STORE D1
@@ -641,7 +561,7 @@ D3_LOOP:
     JNZ D1_LOOP
     RETURN
 
-; --- ~9 ms switch debounce ---
+; Short wait before sampling the switches again.
 DEBOUNCE:
     LOADI 50
     STORE D2
@@ -659,7 +579,6 @@ DB_INNER:
     JNZ DB_LOOP
     RETURN
 
-; --- flash all LEDs once (game over) ---
 BLINK_LEDS:
     LOAD BLINK_STATE
     JZERO BLINK_OFF
@@ -677,9 +596,6 @@ BLINK_DELAY:
     CALL DELAY
     RETURN
 
-; ============================================================================
-; INIT
-; ============================================================================
 INIT_GAME:
     LOADI 0
     STORE STATE
@@ -702,8 +618,7 @@ INIT_GAME:
     STORE TARGET_LOW
     STORE TARGET_HIGH
 
-    ; the peripheral is configured by APPLY_DIFFICULTY once a difficulty is
-    ; picked; nothing is selected by default
+    ; Leave the timer at speed zero until a difficulty supplies a speed.
     LOAD END_INTERVAL
     OUT PT_INTERVAL
     LOADI 0
@@ -712,11 +627,9 @@ INIT_GAME:
     OUT PT_SPEED
     RETURN
 
-; ============================================================================
-; GAME PARAMETERS
-; ============================================================================
-END_INTERVAL:    DW 1000   ; timer wraps back to 0 here
-PENALTY:         EQU 1     ; score added each time the end interval is reached
+; Game settings
+END_INTERVAL:    DW 1000   ; upper wrap endpoint
+PENALTY:         EQU 1     ; points per observed change in COUNT
 
 SPD_EASY:        DW 8
 SPD_MEDIUM:      DW 16
@@ -748,9 +661,7 @@ SW8_BIT:         DW 256
 SW9_BIT:         DW 512
 DIFF_MASK:       DW 960     ; SW9..SW6  (0x3C0)
 
-; ============================================================================
-; RUNTIME STATE
-; ============================================================================
+; Runtime state
 STATE:        DW 0
 SCORE:        DW 0
 SWITCHES:     DW 0
@@ -792,9 +703,7 @@ D1:           DW 0
 D2:           DW 0
 D3:           DW 0
 
-; ============================================================================
-; I/O ADDRESSES
-; ============================================================================
+; I/O addresses
 SW:           EQU 0
 LEDS:         EQU 1
 HEX_RIGHT:    EQU 4       ; HEX3..HEX0 (4 digits, HEX3 = most significant)
@@ -807,9 +716,7 @@ PT_CONTROL:   EQU 35      ; 0x23
 PT_TIMER:     EQU 36      ; 0x24
 PT_COUNT:     EQU 37      ; 0x25
 
-; ============================================================================
-; CONTROL BITS (immediate operands)
-; ============================================================================
+; Timer control masks
 WRAP_BIT:     EQU 64      ; control bit 6: wrap at the end interval
 CMD_REVERSE:  EQU 32      ; control bit 5
 CMD_PAUSE:    EQU 4       ; control bit 2
