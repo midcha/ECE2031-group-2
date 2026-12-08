@@ -1,87 +1,65 @@
 ; Stop the Timer, ECE 2031 Group 2
-; See README.md for the game controls and timer register map.
+; See README.md for the game controls and timer register map
 
 ORG 0
 
 START:
     CALL INIT_GAME
 
-; STATE values follow the order of these checks, starting at 0 for setup.
 MAIN_LOOP:
     LOAD STATE
-    JZERO ST_SETUP
+    JZERO ST_SETUP ; 0 (setup)
     SUB ONE
-    JZERO ST_REVEAL
+    JZERO ST_REVEAL ; 1 (reveal)
     SUB ONE
-    JZERO ST_COUNTDOWN
+    JZERO ST_COUNTDOWN ; 2 (countdown)
     SUB ONE
-    JZERO ST_PLAY
-    JUMP ST_OVER
+    JZERO ST_PLAY ; 3 (play)
+    JUMP ST_OVER ; 4 (game over)
 
 ST_SETUP:
-    CALL APPLY_DIFFICULTY
+    CALL APPLY_DIFFICULTY; reads SW9 to SW6 and pushes speed & target into timer
 
-    ; Show the speed in hex, or zero with no difficulty selected.
-    LOAD DIFF_VALID
-    JZERO SETUP_BLANK
+    ; Shows the speed in hex
     LOAD SPEED
-    OUT HEX_RIGHT
-    JUMP SETUP_SHOWN
-SETUP_BLANK:
-    LOADI 0
-    OUT HEX_RIGHT
+    OUT HEX_RIGHT; shows sped in HEX3 to HEX0
 SETUP_SHOWN:
     LOADI 0
     OUT HEX_LEFT
     LOADI 0
-    OUT LEDS
+    OUT LEDS ; switches all leds off
 
-    ; SW0 must rise while a difficulty is selected.
     IN SW
     STORE SWITCHES
     LOAD SWITCHES
     AND SW0_BIT
-    STORE CUR_SW0
-    JZERO SETUP_PREV
+    STORE CUR_SW0 
+    JZERO SETUP_PREV ; checks if sw0 is currently low
     LOAD PREV_SW0
-    JPOS SETUP_PREV
-    LOAD DIFF_VALID
-    JZERO SETUP_PREV
+    JPOS SETUP_PREV ; checks if it's already 1
     LOADI 1
     STORE STATE
 SETUP_PREV:
-    LOAD CUR_SW0
+    LOAD CUR_SW0 ; updates prev_sw0
     STORE PREV_SW0
     JUMP MAIN_LOOP
 
 ST_REVEAL:
-    ; Keep the target and starting speed tied to the switches during the preview.
+    ; Keeps target and starting speed tied to the switches during the preview
     CALL APPLY_DIFFICULTY
-    LOAD DIFF_VALID
-    JZERO REVEAL_BLANK
-    CALL SHOW_TARGET
-    CALL SHOW_TARGET_LEDS
-    JUMP REVEAL_READSW
-REVEAL_BLANK:
-    LOADI 0
-    OUT HEX_RIGHT
-    OUT HEX_LEFT
-    LOADI 0
-    OUT LEDS
+    CALL SHOW_TARGET ; Draws target window on hex display
+    CALL SHOW_TARGET_LEDS ; Draws target window on LEDS
 REVEAL_READSW:
     IN SW
     STORE SWITCHES
     LOAD SWITCHES
     AND SW0_BIT
     STORE CUR_SW0
-    ; Start the countdown on SW0's falling edge with a difficulty selected.
     JNZ REVEAL_PREV
     LOAD PREV_SW0
-    JZERO REVEAL_PREV
-    LOAD DIFF_VALID
-    JZERO REVEAL_PREV
+    JZERO REVEAL_PREV ; Starts countodwn
     LOADI 3
-    STORE COUNTDOWN
+    STORE COUNTDOWN ; sets countdown to 3
     LOADI 2
     STORE STATE
 REVEAL_PREV:
@@ -95,19 +73,19 @@ ST_COUNTDOWN:
     LOAD COUNTDOWN
     ADDI -1
     STORE COUNTDOWN
-    JNZ COUNTDOWN_LOOP
+    JNZ COUNTDOWN_LOOP ; counts down until 0
 
-    LOADI 0
+    LOADI 0 ; starts timer
     STORE PAUSE_MASK
     LOADI CMD_START
     OUT PT_CONTROL
 
-    LOADI 0
+    LOADI 0 ; resets score
     STORE SCORE
     IN PT_COUNT
     STORE PREV_COUNT
 
-    ; Record switch levels before play so a switch held up doesn't count as a new press.
+    ; Records switch levels before play so a switch held up doesn't count as a new press
     IN SW
     AND SW0_BIT
     STORE PREV_SW0
@@ -121,12 +99,12 @@ COUNTDOWN_LOOP:
 
 ST_PLAY:
     IN PT_TIMER
-    STORE CUR_TIMER
+    STORE CUR_TIMER ; current timer pos
     IN PT_COUNT
-    STORE CUR_COUNT
+    STORE CUR_COUNT ; timer interval counter
     SUB PREV_COUNT
-    JZERO PLAY_NO_PEN
-    ; Add one penalty when the upward wrap count changes.
+    JZERO PLAY_NO_PEN ; determines whether to add penalty (new interval withour reversal)
+    ; Adds one penalty when the upward wrap count changes
     LOAD SCORE
     ADDI PENALTY
     STORE SCORE
@@ -136,19 +114,18 @@ PLAY_NO_PEN:
     IN SW
     STORE SWITCHES
 
-    ; Only a rising edge on SW1 toggles pause.
+    ; SW1 toggles pause
     LOAD SWITCHES
     AND SW1_BIT
     STORE CUR_SW1
     JZERO PLAY_SW1_PREV
     LOAD PREV_SW1
-    JPOS PLAY_SW1_PREV
+    JPOS PLAY_SW1_PREV ; checks if already high (otherwise doesn't toggle)
     CALL TOGGLE_PAUSE
 PLAY_SW1_PREV:
     LOAD CUR_SW1
     STORE PREV_SW1
 
-    ; Only a rising edge on SW0 counts as an attempt.
     LOAD SWITCHES
     AND SW0_BIT
     STORE CUR_SW0
@@ -175,25 +152,26 @@ ST_OVER:
 HANDLE_FLIP:
     LOAD SCORE
     ADDI 1
-    STORE SCORE
+    STORE SCORE ; every flip increments count
 
-    ; Both ends of the target window count as a hit.
+    ; Both ends of the target window count as a hit
     LOAD CUR_TIMER
     SUB TARGET_LOW
-    JNEG FLIP_OUT
+    JNEG FLIP_OUT ; cur_timer < target_low
     LOAD TARGET_HIGH
     SUB CUR_TIMER
-    JNEG FLIP_OUT
+    JNEG FLIP_OUT ; target_high < cur_timer
 
+	; Game won
     LOADI 4
     STORE STATE
     CALL DEBOUNCE
     RETURN
 
 FLIP_OUT:
-    ; Keep the current pause setting and wrap mode when sending reverse.
+    ; Keeps the current pause setting and wrap mode when sending reverse
     LOAD PAUSE_MASK
-    ADDI CMD_REVERSE
+    ADDI CMD_REVERSE ; reverse bit
     ADDI WRAP_BIT
     OUT PT_CONTROL
     CALL DEBOUNCE
@@ -216,7 +194,7 @@ PAUSE_ON:
     CALL DEBOUNCE
     RETURN
 
-; Update the timer registers on each setup or preview pass.
+; Updates the timer registers on each setup
 APPLY_DIFFICULTY:
     CALL READ_DIFFICULTY
     LOAD END_INTERVAL
@@ -227,14 +205,12 @@ APPLY_DIFFICULTY:
     OUT PT_SPEED
     RETURN
 
-; The highest active switch in SW9..SW6 wins.
-; With all four off, clear DIFF_VALID and keep the last speed and target.
+; The highest active switch in SW9..SW6 wins
+; With all four off -> the last speed and target are kept
 READ_DIFFICULTY:
     IN SW
     AND DIFF_MASK
     STORE DIFF_BITS
-    LOADI 1
-    STORE DIFF_VALID
     LOAD DIFF_BITS
     AND SW9_BIT
     JNZ DIFF_EXTREME
@@ -247,8 +223,6 @@ READ_DIFFICULTY:
     LOAD DIFF_BITS
     AND SW6_BIT
     JNZ DIFF_EASY
-    LOADI 0
-    STORE DIFF_VALID
     RETURN
 
 DIFF_EASY:
@@ -299,122 +273,122 @@ DIFF_EXTREME:
 
 SHOW_TIMER:
     LOAD CUR_TIMER
-    STORE BCD_IN
-    CALL BIN_TO_BCD
-    CALL PACK_BCD4
-    LOAD BCD_OUT
-    OUT HEX_RIGHT
+    STORE BCDVAL ; val to convert
+    CALL BIN_TO_BCD ; thousands / hundreds / tends / ones
+    CALL PACK_BCD4 ; packs digits
+    LOAD HEXWORD
+    OUT HEX_RIGHT ; shows on displays
     RETURN
 
-; During play there are two digits available for the score.
+; During play there are two digits available for the score
 SHOW_SCORE:
     LOAD SCORE
-    STORE BCD_IN
-    CALL BIN_TO_BCD
+    STORE BCDVAL
+    CALL BIN_TO_BCD ; same thing as show timer aobve (same process)
     CALL PACK_BCD2
-    LOAD BCD2_OUT
+    LOAD HEX2
     OUT HEX_LEFT
     RETURN
 
 SHOW_SCORE4:
     LOAD SCORE
-    STORE BCD_IN
+    STORE BCDVAL ; same thing as above
     CALL BIN_TO_BCD
     CALL PACK_BCD4
-    LOAD BCD_OUT
+    LOAD HEXWORD
     OUT HEX_RIGHT
     RETURN
 
 SHOW_TARGET:
     LOAD TARGET_LOW
-    STORE BCD_IN
-    CALL BIN_TO_BCD
+    STORE BCDVAL
+    CALL BIN_TO_BCD ; same thing as above
 
-    ; Save the low bound's digits before converting the high bound.
-    LOAD BCD_H
-    STORE L_HH
-    LOAD BCD_T
-    STORE L_TT
-    LOAD BCD_O
-    STORE L_OO
+    ; Saves low bound's digits before converting the high bound
+    LOAD HUND
+    STORE LOWH
+    LOAD TENS
+    STORE LOWT
+    LOAD ONES
+    STORE LOWO
 
     LOAD TARGET_HIGH
-    STORE BCD_IN
+    STORE BCDVAL
     CALL BIN_TO_BCD
 
     ; HEX5 HEX4 = low hundreds, low tens
-    LOAD L_HH
+    LOAD LOWH
     SHIFT 4
-    OR L_TT
+    OR LOWT
     OUT HEX_LEFT
 
     ; HEX3 HEX2 HEX1 HEX0 = low ones, high hundreds, high tens, high ones
-    LOAD L_OO
-    SHIFT 12
+    LOAD LOWO
+    SHIFT 12; place at HEX3
     STORE TMP
-    LOAD BCD_H
-    SHIFT 8
+    LOAD HUND
+    SHIFT 8; place at HEX2
     OR TMP
     STORE TMP
-    LOAD BCD_T
-    SHIFT 4
+    LOAD TENS
+    SHIFT 4; place at HEX1
     OR TMP
     STORE TMP
-    LOAD BCD_O
-    OR TMP
-    OUT HEX_RIGHT
+    LOAD ONES
+    OR TMP; place at HEX0
+    OUT HEX_RIGHT; show combined word
     RETURN
 
 SHOW_COUNTDOWN:
     LOAD COUNTDOWN
-    SHIFT 12
+    SHIFT 12 ; place in nibble 3
     STORE TMP
     LOAD COUNTDOWN
-    SHIFT 8
+    SHIFT 8; place in nibble 2
     OR TMP
     STORE TMP
     LOAD COUNTDOWN
-    SHIFT 4
+    SHIFT 4 ; place in nibble 1
     OR TMP
     STORE TMP
     LOAD COUNTDOWN
-    OR TMP
-    OUT HEX_RIGHT
+    OR TMP ; place in nibble 0
+    OUT HEX_RIGHT ; all 4 nibbles
 
     LOAD COUNTDOWN
     SHIFT 4
     OR COUNTDOWN
     OUT HEX_LEFT
 
-    ; Light three LEDs for each count remaining.
+    ; Lights three LEDs for each count remaining
     LOAD COUNTDOWN
-    SUB THREE
+    SUB THREE ; count - 3
     JZERO CD_LED3
     LOAD COUNTDOWN
-    SUB TWO
+    SUB TWO ; count - 2
     JZERO CD_LED2
     LOADI 7
     OUT LEDS
     RETURN
 CD_LED2:
-    LOADI 63
+    LOADI 63 ; 6 LEDs
     OUT LEDS
     RETURN
 CD_LED3:
-    LOADI 511
+    LOADI 511  ; 9 LEDS
     OUT LEDS
     RETURN
 
 SHOW_TIMER_LEDS:
     LOAD CUR_TIMER
-    CALL DIV100_BAR
+    CALL DIV100_BAR ; AC/100
     LOAD BAR
     CALL MASK_FROM_BAR
     LOAD LED_MASK
     OUT LEDS
     RETURN
 
-; The difference between the rounded bars shows the target window.
+; The difference between the rounded bars shows the target window
 SHOW_TARGET_LEDS:
     LOAD TARGET_LOW
     CALL DIV100_BAR
@@ -431,76 +405,76 @@ SHOW_TARGET_LEDS:
     OUT LEDS
     RETURN
 
-; Extract the decimal digits by subtracting each place value.
+; Extracts the decimal digits by subtracting each place value
 BIN_TO_BCD:
-    LOAD BCD_IN
-    STORE BCD_R
+    LOAD BCDVAL
+    STORE REM
     LOADI 0
-    STORE BCD_TH
+    STORE THOU ; thousands = 0
 TH_LOOP:
-    LOAD BCD_R
-    SUB C1000
+    LOAD REM
+    SUB C1000 ; remainder - 1000
     JNEG TH_DONE
-    STORE BCD_R
-    LOAD BCD_TH
+    STORE REM
+    LOAD THOU
     ADDI 1
-    STORE BCD_TH
+    STORE THOU
     JUMP TH_LOOP
 TH_DONE:
     LOADI 0
-    STORE BCD_H
+    STORE HUND
 H_LOOP:
-    LOAD BCD_R
-    SUB C100
+    LOAD REM
+    SUB C100 ; remainder - 100
     JNEG H_DONE
-    STORE BCD_R
-    LOAD BCD_H
+    STORE REM
+    LOAD HUND
     ADDI 1
-    STORE BCD_H
+    STORE HUND
     JUMP H_LOOP
 H_DONE:
     LOADI 0
-    STORE BCD_T
+    STORE TENS
 T_LOOP:
-    LOAD BCD_R
-    SUB C10
+    LOAD REM
+    SUB C10 ; remainder - 10
     JNEG T_DONE
-    STORE BCD_R
-    LOAD BCD_T
+    STORE REM
+    LOAD TENS
     ADDI 1
-    STORE BCD_T
+    STORE TENS
     JUMP T_LOOP
 T_DONE:
-    LOAD BCD_R
-    STORE BCD_O
+    LOAD REM
+    STORE ONES
     RETURN
 
-; The display port takes one digit per nibble.
+; The display port takes one digit per nibble
 PACK_BCD4:
-    LOAD BCD_TH
-    SHIFT 12
-    STORE BCD_OUT
-    LOAD BCD_H
-    SHIFT 8
-    OR BCD_OUT
-    STORE BCD_OUT
-    LOAD BCD_T
-    SHIFT 4
-    OR BCD_OUT
-    STORE BCD_OUT
-    LOAD BCD_O
-    OR BCD_OUT
-    STORE BCD_OUT
+    LOAD THOU
+    SHIFT 12 ; nibble 3 = thousnads
+    STORE HEXWORD
+    LOAD HUND
+    SHIFT 8 ; nibble 2 = hundreds
+    OR HEXWORD
+    STORE HEXWORD
+    LOAD TENS
+    SHIFT 4 ; nibble 1 = tens
+    OR HEXWORD
+    STORE HEXWORD
+    LOAD ONES
+    OR HEXWORD ; nibble 0 = ones
+    STORE HEXWORD
     RETURN
 
 PACK_BCD2:
-    LOAD BCD_T
+    LOAD TENS
     SHIFT 4
-    OR BCD_O
-    STORE BCD2_OUT
+    OR ONES
+    STORE HEX2
     RETURN
 
-; One LED for each full 100 counts.
+; One LED for each full 100 counts 
 DIV100_BAR:
     STORE DIV_TMP
     LOADI 0
@@ -517,7 +491,7 @@ DIV_LOOP:
 DIV_DONE:
     RETURN
 
-; Set one low bit in LED_MASK for each count in AC.
+; Sets one low bit in LED_MASK for each count in AC
 MASK_FROM_BAR:
     STORE BAR_CNT
     LOADI 0
@@ -536,7 +510,7 @@ MASK_LOOP:
 MASK_DONE:
     RETURN
 
-; Busy wait between countdown digits and LED flashes.
+; Busy waits between countdown digits and LED flashes
 DELAY:
     LOADI 20
     STORE D1
@@ -561,7 +535,7 @@ D3_LOOP:
     JNZ D1_LOOP
     RETURN
 
-; Short wait before sampling the switches again.
+; Short wait before sampling the switches again (to avoid issues)
 DEBOUNCE:
     LOADI 50
     STORE D2
@@ -596,6 +570,7 @@ BLINK_DELAY:
     CALL DELAY
     RETURN
 
+; stores all vals
 INIT_GAME:
     LOADI 0
     STORE STATE
@@ -611,14 +586,13 @@ INIT_GAME:
     STORE PAUSE_MASK
     STORE DIFFICULTY
     STORE DIFF_BITS
-    STORE DIFF_VALID
     STORE COUNTDOWN
     STORE BLINK_STATE
     STORE SPEED
     STORE TARGET_LOW
     STORE TARGET_HIGH
 
-    ; Leave the timer at speed zero until a difficulty supplies a speed.
+    ; Leaves the timer at speed zero initially
     LOAD END_INTERVAL
     OUT PT_INTERVAL
     LOADI 0
@@ -675,24 +649,23 @@ PREV_COUNT:   DW 0
 PAUSE_MASK:   DW 0
 DIFFICULTY:   DW 0
 DIFF_BITS:    DW 0
-DIFF_VALID:   DW 0
 COUNTDOWN:    DW 0
 SPEED:        DW 0
 TARGET_LOW:   DW 0
 TARGET_HIGH:  DW 0
 BLINK_STATE:  DW 0
 
-BCD_IN:       DW 0
-BCD_R:        DW 0
-BCD_TH:       DW 0
-BCD_H:        DW 0
-BCD_T:        DW 0
-BCD_O:        DW 0
-BCD_OUT:      DW 0
-BCD2_OUT:     DW 0
-L_HH:         DW 0
-L_TT:         DW 0
-L_OO:         DW 0
+BCDVAL:       DW 0
+REM:          DW 0
+THOU:         DW 0
+HUND:         DW 0
+TENS:         DW 0
+ONES:         DW 0
+HEXWORD:      DW 0
+HEX2:         DW 0
+LOWH:         DW 0
+LOWT:         DW 0
+LOWO:         DW 0
 BAR:          DW 0
 BAR_CNT:      DW 0
 LED_MASK:     DW 0

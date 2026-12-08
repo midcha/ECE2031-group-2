@@ -1,6 +1,4 @@
 ; ECE 2031 timer API
-; Assemble after the caller's program. See timer_debug.asm for an example.
-; Write the configuration words before InitTimer. Calls may change AC.
 
 InitTimer:
     LOADI 0
@@ -26,7 +24,6 @@ SetMax:
     OUT TIMER_MAX
     RETURN
 
-; Every CONTROL write carries the saved pause and wrap bits.
 PauseTimer:
     LOADI TIMER_CTRL_PAUSE
     JUMP TimerSetPause
@@ -47,7 +44,6 @@ ReverseTimer:
     RETURN
 
 ResetTimer:
-    ; Restart loads the interval last written by SetInterval.
     LOADI 0
     STORE TimerLastCount
     STORE CompletedIntervals
@@ -71,7 +67,6 @@ TimerWriteRestart:
     OUT TIMER_CONTROL
     RETURN
 
-; Speed helpers use signed comparisons. See the configuration words below.
 IncreaseSpeed:
     LOAD ConfigSpeed
     SUB MaxSpeed
@@ -100,7 +95,6 @@ TimerClampSpeed:
     OUT TIMER_SPEED
     RETURN
 
-; Each read returns the same value in AC and in its named result word.
 ReadTimer:
     IN TIMER_POSITION
     STORE CurrentTimer
@@ -111,7 +105,6 @@ ReadCount:
     STORE CompletedIntervals
     RETURN
 
-; Return 1 in AC when COUNT changed since the last poll. Otherwise return 0.
 PollTimerEvent:
     IN TIMER_COUNT
     STORE CompletedIntervals
@@ -135,8 +128,6 @@ ConfigMax:          DW 0     ; zero means unlimited intervals
 StartDirection:     DW 1     ; zero starts down from INTERVAL, nonzero starts up from 0
 ConfigWrap:         DW 0     ; zero oscillates, nonzero wraps
 
-; Speed helpers assume 0 <= MinSpeed <= ConfigSpeed <= MaxSpeed <= 32767.
-; SpeedDrop must be between 1 and 32767.
 MinSpeed:           DW 1
 MaxSpeed:           DW 60
 SpeedDrop:          DW 4
@@ -151,7 +142,7 @@ TimerPauseMask:     DW 0
 TimerWrapMask:      DW 0
 TimerLastCount:     DW 0
 
-; Matches the VHDL base address of 0x20.
+; Matches the VHDL base address of 0x20
 TIMER_INTERVAL:     EQU 32
 TIMER_SPEED:        EQU 33
 TIMER_MAX:          EQU 34
